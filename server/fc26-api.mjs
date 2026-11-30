@@ -1,5 +1,5 @@
 // API de resultados de FC 26: Node puro + SQLite nativo (node:sqlite), sin dependencias.
-// nginx le pasa /api/fc26/* y sirve el resto del sitio estático.
+// nginx le pasa /api/fc26/* (y /api/stalk, el contador de visitas desde Instagram) y sirve el resto del sitio estático.
 //
 // Variables de entorno:
 //   FC26_PIN   PIN para entrar: sin él no se ve ni se carga nada (si no está, la API es pública y solo lectura)
@@ -53,6 +53,11 @@ db.exec(`
     id         TEXT PRIMARY KEY,
     data       TEXT NOT NULL,
     updated_at INTEGER NOT NULL
+  );
+  -- Contadores sueltos del sitio (ej. cuántas veces entraron desde el link de Instagram)
+  CREATE TABLE IF NOT EXISTS counters (
+    name  TEXT PRIMARY KEY,
+    value INTEGER NOT NULL DEFAULT 0
   );
   CREATE TABLE IF NOT EXISTS photos (
     name       TEXT PRIMARY KEY,
@@ -319,11 +324,46 @@ const playerName = (raw) => {
   }
 };
 
+// --- Contador de "stalkeos" desde el link en la bio de Instagram (público, sin PIN) ---
+const STALK = 'instagram_stalks';
+const getCounter = db.prepare('SELECT value FROM counters WHERE name = ?');
+const bumpCounter = db.prepare(`
+  INSERT INTO counters (name, value) VALUES (?, 1)
+  ON CONFLICT (name) DO UPDATE SET value = value + 1
+  RETURNING value
+`);
+const stalkTotal = () => Number(getCounter.get(STALK)?.value ?? 0);
+// Freno a recargas y spam: una visita por IP cada 2 min y como mucho 60 por minuto en total
+const stalkSeen = new Map();
+let stalkWindow = { start: 0, count: 0 };
+setInterval(() => {
+  const cutoff = Date.now() - 2 * 60_000;
+  for (const [ip, t] of stalkSeen) if (t < cutoff) stalkSeen.delete(ip);
+}, 60_000).unref();
+
+function stalk(req) {
+  const now = Date.now();
+  // Detrás de Cloudflare la IP real viene en CF-Connecting-IP (X-Forwarded-For trae los proxies en el medio)
+  const ip = String(req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').slice(0, 200);
+  if (now - (stalkSeen.get(ip) ?? 0) < 2 * 60_000) return stalkTotal();
+  if (now - stalkWindow.start > 60_000) stalkWindow = { start: now, count: 0 };
+  if (++stalkWindow.count > 60) return stalkTotal();
+  if (stalkSeen.size < 50_000) stalkSeen.set(ip, now);
+  return Number(bumpCounter.get(STALK).value);
+}
+
 async function handle(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const path = url.pathname.replace(/\/+$/, '');
 
   if (path === '/api/fc26/health') return send(res, 200, { ok: true });
+
+  // GET: cuántas veces me stalkearon desde Instagram · POST: suma una visita y devuelve el total
+  if (path === '/api/stalk') {
+    if (req.method === 'GET') return send(res, 200, { total: stalkTotal() });
+    if (req.method === 'POST') return send(res, 200, { total: stalk(req) });
+    return send(res, 405, { error: 'Método no permitido' }, { allow: 'GET, POST' });
+  }
 
   // Entrar con el PIN: deja la sesión en una cookie por un año
   if (path === '/api/fc26/pin' && req.method === 'POST') {

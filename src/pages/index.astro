@@ -10,12 +10,14 @@ import Projects from '../components/vi/Projects.astro';
 import Arsenal from '../components/vi/Arsenal.astro';
 import Results from '../components/vi/Results.astro';
 import Disclaimer from '../components/vi/Disclaimer.astro';
+import IgGate from '../components/vi/IgGate.astro';
 
 const manifesto =
   'Durante años escribí código línea por línea. Hasta que entendí algo: el código no era el trabajo. El trabajo era la operación de la empresa. Hoy la automatizo.';
 ---
 
 <Layout decor={false} bodyClass="vi no-js">
+  <IgGate />
   <Nav />
   <main id="main">
     <Intro />

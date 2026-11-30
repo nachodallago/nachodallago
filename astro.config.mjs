@@ -22,7 +22,7 @@ export default defineConfig({
     plugins: [tailwindcss()],
     // En dev, la API de FC 26 corre aparte con `npm run api`
     server: {
-      proxy: { '/api/fc26': 'http://127.0.0.1:8787' },
+      proxy: { '/api/fc26': 'http://127.0.0.1:8787', '/api/stalk': 'http://127.0.0.1:8787' },
     },
   },
 });

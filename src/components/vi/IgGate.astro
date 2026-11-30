@@ -1,0 +1,419 @@
+---
+/**
+ * Presentación para los que llegan desde el link de la bio de Instagram.
+ *
+ * Arranca oculta y un script inline (que corre antes de que se pinte el resto de la página)
+ * la muestra solo si la visita viene de Instagram:
+ *   - Instagram agrega `utm_source=ig&utm_medium=social&utm_content=link_in_bio` al link de la bio
+ *   - el referrer es instagram.com / l.instagram.com
+ *   - o se abrió desde el navegador interno de la app (el user agent dice "Instagram")
+ *
+ * Son escenas cortas que avanzan solas, con barritas arriba como las historias de Instagram
+ * (tocar la pantalla adelanta). Se muestra una vez por pestaña. Cuenta la visita en la API
+ * (/api/stalk, total global) y en el navegador (localStorage, cuántas veces me stalkeó esta persona).
+ *
+ * Al ser todo del lado del cliente, funciona igual con el HTML cacheado en Cloudflare.
+ * `data-cfasync="false"`: que Rocket Loader no demore el script (si no, se vería la web un instante).
+ *
+ * Para verla sin sumar al contador: /?ig
+ */
+---
+
+<div id="ig-gate" class="ig-gate" role="dialog" aria-modal="true" aria-label="Te vi" hidden>
+  <div class="ig-glow" aria-hidden="true"></div>
+
+  <div class="ig-top">
+    <div class="ig-segs" aria-hidden="true">
+      <span class="ig-seg"><i></i></span>
+      <span class="ig-seg"><i></i></span>
+      <span class="ig-seg"><i></i></span>
+      <span class="ig-seg"><i></i></span>
+      <span class="ig-seg"><i></i></span>
+    </div>
+    <button type="button" class="ig-skip" data-ig-skip>Saltar</button>
+  </div>
+
+  <div class="ig-stage" aria-live="polite">
+    <section class="ig-scene" data-scene>
+      <p class="vi-display ig-hero ig-line"><span class="vi-sunset-text">Te vi.</span></p>
+      <p class="vi-kicker ig-line" style="--d: 0.9s">Desde Instagram</p>
+    </section>
+
+    <section class="ig-scene" data-scene>
+      <p class="vi-display ig-h ig-line">Viniste a</p>
+      <p class="vi-display ig-h ig-line" style="--d: 0.25s"><span class="vi-sunset-text">chusmear.</span></p>
+    </section>
+
+    <section class="ig-scene" data-scene data-count="total">
+      <p class="vi-display ig-num ig-line" data-ig-total>0</p>
+      <p class="vi-kicker ig-line" style="--d: 0.3s" data-ig-total-label>veces me stalkearon desde acá</p>
+    </section>
+
+    <section class="ig-scene" data-scene data-count="mine">
+      <p class="vi-display ig-h ig-line">Y vos,</p>
+      <p class="vi-display ig-h ig-line" style="--d: 0.25s">
+        <span class="vi-sunset-text"><span data-ig-mine>0</span> <span data-ig-mine-unit>veces</span>.</span>
+      </p>
+      <p class="vi-kicker ig-line" style="--d: 0.7s" data-ig-roast></p>
+    </section>
+
+    <section class="ig-scene" data-scene>
+      <p class="vi-display ig-h ig-line">Pasá</p>
+      <p class="vi-display ig-h ig-line" style="--d: 0.25s"><span class="vi-sunset-text">tranqui.</span></p>
+      <p class="ig-sub ig-line" style="--d: 0.6s">Sos más que bienvenido, jeee.</p>
+      <div class="ig-line" style="--d: 0.9s">
+        <button type="button" class="vi-btn vi-btn-primary ig-enter" data-ig-enter tabindex="-1">Entrar →</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script is:inline data-cfasync="false">
+  (() => {
+    const gate = document.getElementById('ig-gate');
+    if (!gate) return;
+
+    let q = new URLSearchParams();
+    let ref = '';
+    try { q = new URLSearchParams(location.search); } catch {}
+    try { ref = document.referrer ? new URL(document.referrer).hostname : ''; } catch {}
+
+    const preview = q.has('ig'); // /?ig → se ve, pero no suma
+    const src = (q.get('utm_source') || '').toLowerCase();
+    const fromIg =
+      preview ||
+      q.get('utm_content') === 'link_in_bio' ||
+      src === 'ig' ||
+      src === 'instagram' ||
+      /(^|\.)instagram\.com$/.test(ref) ||
+      /\bInstagram\b/.test(navigator.userAgent);
+    if (!fromIg) return;
+
+    const store = (s, k, v) => {
+      try {
+        return v === undefined ? window[s].getItem(k) : window[s].setItem(k, v);
+      } catch {
+        return null;
+      }
+    };
+    // Una vez por pestaña: recargar no vuelve a mostrar (ni a contar)
+    if (!preview && store('sessionStorage', 'ig-gate')) return;
+    if (!preview) store('sessionStorage', 'ig-gate', '1');
+
+    const mine = (Number(store('localStorage', 'ig-stalks')) || 0) + (preview ? 0 : 1);
+    if (!preview) store('localStorage', 'ig-stalks', String(mine));
+
+    gate.hidden = false;
+    document.documentElement.classList.add('ig-gating');
+
+    const $ = (s) => gate.querySelector(s);
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fmt = (n) => n.toLocaleString('es-AR');
+    const veces = (n) => (n === 1 ? 'vez' : 'veces');
+
+    const countUp = (el, to) => {
+      if (reduced || to < 3) return void (el.textContent = fmt(to));
+      const t0 = performance.now();
+      const dur = Math.min(1300, 500 + to * 35);
+      const tick = (t) => {
+        const p = Math.min(1, (t - t0) / dur);
+        el.textContent = fmt(Math.round(to * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+
+    $('[data-ig-mine-unit]').textContent = veces(mine);
+    $('[data-ig-roast]').textContent = preview
+      ? 'Vista previa · no suma'
+      : mine <= 1
+        ? 'Primera vez. Bien ahí.'
+        : mine === 2
+          ? 'Volviste, eh.'
+          : mine <= 5
+            ? 'Ya es costumbre.'
+            : '¿Pagás alquiler acá?';
+
+    // Total global: la API suma la visita y devuelve cuántas van
+    let total = null;
+    const ctrl = 'AbortController' in window ? new AbortController() : null;
+    const abort = setTimeout(() => ctrl && ctrl.abort(), 4000);
+    const totalReady = fetch('/api/stalk', { method: preview ? 'GET' : 'POST', signal: ctrl && ctrl.signal, cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => (Number.isFinite(d.total) ? (total = Math.max(d.total, mine)) : Promise.reject()))
+      .catch(() => (total = -1))
+      .finally(() => clearTimeout(abort));
+
+    // --- Escenas (como historias: avanzan solas, tocar adelanta) ---
+    const scenes = [...gate.querySelectorAll('[data-scene]')];
+    const segs = [...gate.querySelectorAll('.ig-seg')];
+    const durs = [2000, 1900, 2300, 2500];
+    const last = scenes.length - 1;
+    const enter = $('[data-ig-enter]');
+    let at = -1;
+    let timer = 0;
+
+    const show = (n) => {
+      if (n > last || n === at) return;
+      at = n;
+      scenes.forEach((s, k) => {
+        s.classList.toggle('is-on', k === n);
+        s.classList.toggle('is-past', k < n);
+      });
+      segs.forEach((s, k) => {
+        s.classList.toggle('is-done', k < n || (k === n && n === last));
+        s.classList.toggle('is-on', k === n && n < last);
+        s.style.setProperty('--dur', `${durs[k] || 0}ms`);
+      });
+
+      const kind = scenes[n].dataset.count;
+      if (kind === 'mine') countUp($('[data-ig-mine]'), mine);
+      if (kind === 'total') {
+        totalReady.then(() => {
+          const el = $('[data-ig-total]');
+          if (total < 0) return void (el.textContent = '∞');
+          $('[data-ig-total-label]').textContent = `${veces(total)} me stalkearon desde acá`;
+          countUp(el, total);
+        });
+      }
+
+      clearTimeout(timer);
+      if (n < last) timer = setTimeout(() => show(n + 1), durs[n]);
+      else {
+        enter.tabIndex = 0;
+        gate.classList.add('is-end');
+        setTimeout(() => enter.focus({ preventScroll: true }), reduced ? 0 : 900);
+      }
+    };
+
+    const close = () => {
+      if (gate.classList.contains('is-out')) return;
+      clearTimeout(timer);
+      gate.classList.add('is-out');
+      document.documentElement.classList.remove('ig-gating');
+      scrollTo(0, 0);
+      setTimeout(() => (gate.hidden = true), reduced ? 0 : 800);
+    };
+
+    gate.addEventListener('click', (e) => {
+      if (e.target.closest('[data-ig-enter]')) return close();
+      if (e.target.closest('[data-ig-skip]')) return show(last);
+      if (at < last) show(at + 1);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (gate.hidden || gate.classList.contains('is-out')) return;
+      if (e.key === 'Escape') close();
+      else if ((e.key === 'ArrowRight' || e.key === ' ') && at < last) {
+        e.preventDefault();
+        show(at + 1);
+      }
+    });
+
+    // Arranca apenas hay algo que pintar
+    requestAnimationFrame(() => requestAnimationFrame(() => show(0)));
+  })();
+</script>
+
+<style>
+  /* Mientras está la presentación: sin scroll y con las animaciones de la home en pausa (arrancan al entrar) */
+  :global(html.ig-gating) {
+    overflow: hidden;
+  }
+  :global(html.ig-gating body > :not(#ig-gate)),
+  :global(html.ig-gating body > :not(#ig-gate) *) {
+    animation-play-state: paused !important;
+  }
+
+  .ig-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    overflow: hidden;
+    background: var(--vi-bg);
+    color: #d9d3e6;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: opacity 0.8s var(--vi-ease), transform 0.8s var(--vi-ease), filter 0.8s ease;
+  }
+  .ig-gate[hidden] {
+    display: none;
+  }
+  /* Al entrar: zoom hacia la web, como la intro */
+  .ig-gate.is-out {
+    opacity: 0;
+    transform: scale(1.12);
+    filter: blur(10px);
+    pointer-events: none;
+  }
+
+  /* Un solo halo, muy suave, que respira */
+  .ig-glow {
+    position: absolute;
+    left: 50%;
+    bottom: -35vmax;
+    width: 90vmax;
+    height: 60vmax;
+    translate: -50% 0;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(255 61 139 / 0.22), rgb(124 58 237 / 0.1) 55%, transparent);
+    animation: ig-breathe 6s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  /* ---------- Barritas tipo historia + Saltar ---------- */
+  .ig-top {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 2;
+    padding: calc(0.75rem + env(safe-area-inset-top)) var(--vi-gutter) 0;
+  }
+  .ig-segs {
+    display: flex;
+    gap: 0.3rem;
+    max-width: 40rem;
+    margin-inline: auto;
+  }
+  .ig-seg {
+    flex: 1;
+    height: 2px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: rgb(255 255 255 / 0.16);
+  }
+  .ig-seg i {
+    display: block;
+    height: 100%;
+    background: #fff;
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+  }
+  .ig-seg.is-on i {
+    animation: ig-fill var(--dur, 2s) linear forwards;
+  }
+  .ig-seg.is-done i {
+    transform: none;
+  }
+  .ig-skip {
+    display: block;
+    margin: 0.6rem 0 0 auto;
+    padding: 0.5rem 0;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / 0.45);
+    transition: color 0.2s ease, opacity 0.4s ease;
+  }
+  .ig-skip:hover {
+    color: #fff;
+  }
+  .ig-gate.is-end .ig-skip {
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (min-width: 640px) {
+    .ig-skip {
+      max-width: 40rem;
+      margin-inline: auto;
+      text-align: right;
+      width: 100%;
+    }
+  }
+
+  /* ---------- Escenas ---------- */
+  .ig-stage {
+    position: absolute;
+    inset: 0;
+  }
+  .ig-scene {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.1rem;
+    padding: 5rem var(--vi-gutter) calc(3rem + env(safe-area-inset-bottom));
+    text-align: center;
+    pointer-events: none;
+  }
+  .ig-scene.is-on {
+    pointer-events: auto;
+  }
+
+  .ig-hero {
+    font-size: clamp(5.5rem, 34vw, 15rem);
+    line-height: 0.85;
+  }
+  .ig-h {
+    font-size: clamp(3.4rem, 17vw, 9rem);
+    line-height: 0.88;
+  }
+  .ig-scene .ig-h + .ig-h {
+    margin-top: -1.1rem;
+  }
+  .ig-num {
+    font-size: clamp(7rem, 46vw, 18rem);
+    line-height: 0.8;
+    font-variant-numeric: tabular-nums;
+  }
+  .ig-sub {
+    font-size: 1.05rem;
+    color: rgb(255 255 255 / 0.6);
+  }
+  .ig-enter {
+    margin-top: 0.75rem;
+    min-width: 12rem;
+  }
+
+  /* Cada línea entra desenfocada y se asienta; al irse, sube y se desvanece */
+  .ig-line {
+    opacity: 0;
+    transform: translateY(0.4em) scale(0.98);
+    filter: blur(12px);
+    transition:
+      opacity 0.7s ease var(--d, 0s),
+      transform 1s var(--vi-ease) var(--d, 0s),
+      filter 0.7s ease var(--d, 0s);
+  }
+  .ig-hero.ig-line {
+    transform: scale(1.25);
+    filter: blur(18px) brightness(2);
+    transition-duration: 0.9s, 1.4s, 1s;
+  }
+  .ig-scene.is-on .ig-line {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  .ig-scene.is-past .ig-line {
+    opacity: 0;
+    transform: translateY(-0.3em) scale(1.02);
+    filter: blur(12px);
+    transition-duration: 0.45s;
+    transition-delay: 0s;
+  }
+  .ig-gate.is-end .ig-enter {
+    animation: ig-pulse 2.4s ease-in-out 1.4s infinite;
+  }
+
+  @keyframes ig-fill {
+    to { transform: none; }
+  }
+  @keyframes ig-breathe {
+    0%, 100% { opacity: 0.7; scale: 1; }
+    50% { opacity: 1; scale: 1.08; }
+  }
+  @keyframes ig-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgb(255 61 139 / 0.4); }
+    50% { box-shadow: 0 0 40px 4px rgb(255 61 139 / 0.4); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ig-gate, .ig-line, .ig-scene.is-past .ig-line { transition: none; }
+    .ig-line { transform: none; filter: none; }
+    .ig-glow, .ig-gate.is-end .ig-enter { animation: none; }
+    .ig-seg.is-on i { animation-timing-function: steps(1, end); }
+  }
+</style>

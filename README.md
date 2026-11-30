@@ -56,6 +56,16 @@ docker build -t nachodallago .
 docker run --rm -p 8080:80 -e FC26_PIN=1234 -v fc26-data:/app/data nachodallago   # http://localhost:8080
 ```
 
+### Presentación para los que llegan desde Instagram
+
+Si la visita viene del link de la bio de Instagram (Instagram le agrega `utm_content=link_in_bio`,
+o el referrer / el navegador interno de la app es Instagram), la home muestra primero una presentación
+animada tipo historia ("Te vi.", "Viniste a chusmear.", …) con dos contadores: cuántas veces stalkearon la web desde Instagram (total,
+en la tabla `counters` de la misma SQLite vía `POST /api/stalk`) y cuántas veces lo hizo esa persona
+(en su navegador). Aparece una vez por pestaña. Para verla sin sumar al contador: `/?ig`.
+Componente: `src/components/vi/IgGate.astro`. Funciona con el HTML cacheado en Cloudflare (la detección
+es del lado del cliente) y el script lleva `data-cfasync="false"` para que Rocket Loader no lo demore.
+
 Las URLs del sitio anterior (`/projects`, `/blog`, `/shop`, `/gaming`, `/contact`, …) redirigen con 301 a la nueva home.
 
 ## Legacy
