@@ -1,0 +1,134 @@
+---
+/**
+ * Marquesina del pie: cuántas veces me stalkearon desde Instagram, por localidad.
+ * Los datos salen de GET /api/stalk (conteo agregado por ciudad, que Cloudflare deduce de la IP).
+ * Arranca oculta y se pide recién cuando el pie está cerca; sin datos, no se muestra.
+ */
+---
+
+<section class="ig-stats" data-stalk-marquee hidden aria-labelledby="stalk-title">
+  <p id="stalk-title" class="vi-kicker ig-stats-title">Me stalkean desde</p>
+  <p class="sr-only" data-stalk-sr></p>
+  <div class="vi-marquee overflow-hidden" aria-hidden="true">
+    <div class="vi-marquee-track ig-stats-track" data-stalk-track></div>
+  </div>
+</section>
+
+<script>
+  type Place = { place: string; count: number };
+  const box = document.querySelector<HTMLElement>('[data-stalk-marquee]');
+
+  const render = (places: Place[]) => {
+    if (!box || !places.length) return;
+    const track = box.querySelector<HTMLElement>('[data-stalk-track]')!;
+    const fmt = (n: number) => n.toLocaleString('es-AR');
+
+    const item = (p: Place) => {
+      const el = document.createElement('span');
+      el.className = 'ig-stats-item';
+      const name = document.createElement('span');
+      name.className = 'vi-display ig-stats-place';
+      name.textContent = p.place;
+      const n = document.createElement('span');
+      n.className = 'vi-display vi-sunset-text ig-stats-count';
+      n.textContent = fmt(p.count);
+      const dot = document.createElement('span');
+      dot.className = 'ig-stats-dot';
+      dot.textContent = '✦';
+      el.append(name, n, dot);
+      return el;
+    };
+
+    // Suficientes elementos para llenar el ancho, y la lista dos veces para que el loop no tenga corte
+    let list = places;
+    while (list.length < 8) list = list.concat(places);
+    track.replaceChildren(...list.map(item), ...list.map(item));
+    track.style.setProperty('--dur', `${Math.max(25, list.length * 5)}s`);
+
+    box.querySelector('[data-stalk-sr]')!.textContent =
+      'Stalkeos desde Instagram por localidad: ' + places.map((p) => `${p.place}, ${fmt(p.count)}`).join('; ') + '.';
+    box.hidden = false;
+  };
+
+  const load = () =>
+    fetch('/api/stalk', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const places = Array.isArray(d?.places)
+          ? d.places.filter((p: Place) => typeof p?.place === 'string' && p.place && Number.isFinite(p.count) && p.count > 0)
+          : [];
+        render(places.slice(0, 20));
+      })
+      .catch(() => {});
+
+  if (box) {
+    // Se pide recién cuando el pie está por aparecer
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          load();
+        }
+      },
+      { rootMargin: '0px 0px 800px 0px' },
+    );
+    io.observe(box.previousElementSibling ?? box);
+  }
+</script>
+
+<style>
+  .ig-stats {
+    border-top: 1px solid rgb(255 255 255 / 0.1);
+    padding: 2rem 0 calc(2.25rem + var(--vi-dock-h, 0px) + env(safe-area-inset-bottom));
+  }
+  .ig-stats[hidden] {
+    display: none;
+  }
+  .ig-stats-title {
+    max-width: 48rem;
+    margin: 0 auto 1rem;
+    padding: 0 var(--vi-gutter);
+  }
+  .ig-stats-track {
+    align-items: baseline;
+    gap: 0;
+  }
+  .ig-stats :global(.ig-stats-item) {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    /* Aire arriba para las tildes (Ó, Ñ): la marquesina recorta lo que sobresale */
+    padding: 0.3em 1.5rem 0.1em 0;
+    white-space: nowrap;
+  }
+  .ig-stats :global(.ig-stats-place) {
+    font-size: clamp(2rem, 9vw, 3.5rem);
+    color: rgb(255 255 255 / 0.85);
+  }
+  .ig-stats :global(.ig-stats-count) {
+    font-size: clamp(2rem, 9vw, 3.5rem);
+    font-variant-numeric: tabular-nums;
+  }
+  .ig-stats :global(.ig-stats-dot) {
+    margin-left: 0.9rem;
+    font-size: 0.9rem;
+    color: rgb(255 255 255 / 0.25);
+    align-self: center;
+  }
+  @media (min-width: 640px) {
+    .ig-stats {
+      padding-top: 2.75rem;
+      padding-bottom: 3rem;
+    }
+    .ig-stats-title {
+      padding: 0 2rem;
+    }
+    .ig-stats :global(.ig-stats-item) {
+      padding-right: 2.5rem;
+    }
+    .ig-stats :global(.ig-stats-place),
+    .ig-stats :global(.ig-stats-count) {
+      font-size: 3.5rem;
+    }
+  }
+</style>

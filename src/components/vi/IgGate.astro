@@ -8,9 +8,6 @@
  *   - el referrer es instagram.com / l.instagram.com
  *   - o se abrió desde el navegador interno de la app (el user agent dice "Instagram")
  *
- * Debajo de "Viniste a chusmear." va la ciudad aproximada que Cloudflare saca de la IP
- * (headers cf-ipcity / cf-region / cf-ipcountry): no se le pide nada al visitante.
- *
  * Son escenas cortas que avanzan solas, con barritas arriba como las historias de Instagram
  * (tocar la pantalla adelanta). Se muestra una vez por pestaña. Cuenta la visita en la API
  * (/api/stalk, total global) y en el navegador (localStorage, cuántas veces me stalkeó esta persona).
@@ -44,7 +41,7 @@
     <section class="ig-scene" data-scene>
       <p class="vi-display ig-h ig-line">Viniste a</p>
       <p class="vi-display ig-h ig-line" style="--d: 0.25s"><span class="vi-sunset-text">chusmear.</span></p>
-      <p class="vi-kicker ig-line" style="--d: 0.7s" data-ig-from>Desde Instagram</p>
+      <p class="vi-kicker ig-line" style="--d: 0.7s">Desde Instagram</p>
     </section>
 
     <section class="ig-scene" data-scene data-count="total">
@@ -137,30 +134,13 @@
             ? 'Gracias, me hacés sentir importante, wee.'
             : '¿Pagás alquiler acá?';
 
-    // Ciudad aproximada (Cloudflare la saca de la IP): "Desde Instagram · Córdoba"
-    const showPlace = (p) => {
-      if (!p || typeof p !== 'object') return;
-      const clean = (v) => (typeof v === 'string' ? v.trim().slice(0, 40) : '');
-      const where = clean(p.city) || clean(p.region);
-      let country = '';
-      const code = clean(p.country);
-      if (code && code !== 'AR') {
-        try { country = new Intl.DisplayNames(['es'], { type: 'region' }).of(code) || ''; } catch {}
-      }
-      const text = [where, country].filter(Boolean).join(', ');
-      if (text) $('[data-ig-from]').textContent = `Desde Instagram · ${text}`;
-    };
-
     // Total global: la API suma la visita y devuelve cuántas van
     let total = null;
     const ctrl = 'AbortController' in window ? new AbortController() : null;
     const abort = setTimeout(() => ctrl && ctrl.abort(), 4000);
     const totalReady = fetch('/api/stalk', { method: preview ? 'GET' : 'POST', signal: ctrl && ctrl.signal, cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => {
-        showPlace(d.place);
-        return Number.isFinite(d.total) ? (total = Math.max(d.total, mine)) : Promise.reject();
-      })
+      .then((d) => (Number.isFinite(d.total) ? (total = Math.max(d.total, mine)) : Promise.reject()))
       .catch(() => (total = -1))
       .finally(() => clearTimeout(abort));
 

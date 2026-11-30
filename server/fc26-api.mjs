@@ -59,6 +59,11 @@ db.exec(`
     name  TEXT PRIMARY KEY,
     value INTEGER NOT NULL DEFAULT 0
   );
+  -- Stalkeos desde Instagram por localidad (solo el conteo agregado, nada de cada visita)
+  CREATE TABLE IF NOT EXISTS stalk_places (
+    place TEXT PRIMARY KEY,
+    count INTEGER NOT NULL DEFAULT 0
+  );
   CREATE TABLE IF NOT EXISTS photos (
     name       TEXT PRIMARY KEY,
     mime       TEXT NOT NULL,
@@ -349,27 +354,45 @@ function stalk(req) {
   if (now - stalkWindow.start > 60_000) stalkWindow = { start: now, count: 0 };
   if (++stalkWindow.count > 60) return stalkTotal();
   if (stalkSeen.size < 50_000) stalkSeen.set(ip, now);
+  const where = placeLabel(req);
+  if (where) bumpPlace.run(where);
   return Number(bumpCounter.get(STALK).value);
 }
 
-// Ubicación aproximada de la visita, sacada de la IP por Cloudflare (no se le pide nada al visitante).
-// Requiere en Cloudflare: Managed Transforms → "Add visitor location headers". No se guarda.
+// Localidad aproximada de la visita, sacada de la IP por Cloudflare (no se le pide nada al visitante).
+// Requiere en Cloudflare: Managed Transforms → "Add visitor location headers".
+// Solo se guarda el conteo por localidad ("Córdoba" → 23), nunca la visita.
 function cfHeader(req, name) {
   const v = req.headers[name];
   if (typeof v !== 'string' || !v.trim()) return '';
   // Node lee los headers como latin1: "CÃ³rdoba" → "Córdoba"
   const utf = Buffer.from(v, 'latin1').toString('utf8');
-  return (utf.includes('\uFFFD') ? v : utf).trim().slice(0, 60);
+  return (utf.includes('\uFFFD') ? v : utf).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40);
 }
-function place(req) {
-  const country = cfHeader(req, 'cf-ipcountry').toUpperCase();
-  return {
-    city: cfHeader(req, 'cf-ipcity'),
-    region: cfHeader(req, 'cf-region'),
-    // XX = desconocido, T1 = Tor
-    country: /^[A-Z]{2}$/.test(country) && country !== 'XX' && country !== 'T1' ? country : '',
-  };
+let countryNames = null;
+try {
+  countryNames = new Intl.DisplayNames(['es'], { type: 'region' });
+} catch {}
+function placeLabel(req) {
+  const where = cfHeader(req, 'cf-ipcity') || cfHeader(req, 'cf-region');
+  const code = cfHeader(req, 'cf-ipcountry').toUpperCase();
+  // XX = desconocido, T1 = Tor
+  const country = /^[A-Z]{2}$/.test(code) && code !== 'XX' && code !== 'T1' ? code : '';
+  if (country && country !== 'AR') {
+    let name = country;
+    try {
+      name = countryNames?.of(country) || country;
+    } catch {}
+    return where ? `${where}, ${name}` : name;
+  }
+  return where;
 }
+const bumpPlace = db.prepare(`
+  INSERT INTO stalk_places (place, count) VALUES (?, 1)
+  ON CONFLICT (place) DO UPDATE SET count = count + 1
+`);
+const topPlacesStmt = db.prepare('SELECT place, count FROM stalk_places ORDER BY count DESC, place LIMIT 20');
+const topPlaces = () => topPlacesStmt.all().map((r) => ({ place: r.place, count: Number(r.count) }));
 
 async function handle(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
@@ -377,10 +400,10 @@ async function handle(req, res) {
 
   if (path === '/api/fc26/health') return send(res, 200, { ok: true });
 
-  // GET: cuántas veces me stalkearon desde Instagram · POST: suma una visita y devuelve el total
+  // GET: total + ranking por localidad (la marquesina del pie) · POST: suma una visita y devuelve el total
   if (path === '/api/stalk') {
-    if (req.method === 'GET') return send(res, 200, { total: stalkTotal(), place: place(req) });
-    if (req.method === 'POST') return send(res, 200, { total: stalk(req), place: place(req) });
+    if (req.method === 'GET') return send(res, 200, { total: stalkTotal(), places: topPlaces() });
+    if (req.method === 'POST') return send(res, 200, { total: stalk(req) });
     return send(res, 405, { error: 'Método no permitido' }, { allow: 'GET, POST' });
   }
 
