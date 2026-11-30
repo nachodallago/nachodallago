@@ -352,6 +352,25 @@ function stalk(req) {
   return Number(bumpCounter.get(STALK).value);
 }
 
+// Ubicación aproximada de la visita, sacada de la IP por Cloudflare (no se le pide nada al visitante).
+// Requiere en Cloudflare: Managed Transforms → "Add visitor location headers". No se guarda.
+function cfHeader(req, name) {
+  const v = req.headers[name];
+  if (typeof v !== 'string' || !v.trim()) return '';
+  // Node lee los headers como latin1: "CÃ³rdoba" → "Córdoba"
+  const utf = Buffer.from(v, 'latin1').toString('utf8');
+  return (utf.includes('\uFFFD') ? v : utf).trim().slice(0, 60);
+}
+function place(req) {
+  const country = cfHeader(req, 'cf-ipcountry').toUpperCase();
+  return {
+    city: cfHeader(req, 'cf-ipcity'),
+    region: cfHeader(req, 'cf-region'),
+    // XX = desconocido, T1 = Tor
+    country: /^[A-Z]{2}$/.test(country) && country !== 'XX' && country !== 'T1' ? country : '',
+  };
+}
+
 async function handle(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const path = url.pathname.replace(/\/+$/, '');
@@ -360,8 +379,8 @@ async function handle(req, res) {
 
   // GET: cuántas veces me stalkearon desde Instagram · POST: suma una visita y devuelve el total
   if (path === '/api/stalk') {
-    if (req.method === 'GET') return send(res, 200, { total: stalkTotal() });
-    if (req.method === 'POST') return send(res, 200, { total: stalk(req) });
+    if (req.method === 'GET') return send(res, 200, { total: stalkTotal(), place: place(req) });
+    if (req.method === 'POST') return send(res, 200, { total: stalk(req), place: place(req) });
     return send(res, 405, { error: 'Método no permitido' }, { allow: 'GET, POST' });
   }
 
