@@ -66,8 +66,8 @@ en la tabla `counters` de la misma SQLite vía `POST /api/stalk`) y cuántas vec
 Componente: `src/components/vi/IgGate.astro`. Funciona con el HTML cacheado en Cloudflare (la detección
 es del lado del cliente) y el script lleva `data-cfasync="false"` para que Rocket Loader no lo demore.
 
-Debajo del aviso legal hay una marquesina **"Me stalkean desde"** con el ranking por localidad
-(`Córdoba 12 ✦ Villa Allende 4 ✦ …`, tabla `stalk_places`). La localidad la deduce Cloudflare de la IP:
+Debajo del aviso legal hay una marquesina en letra chica con el ranking de stalkeos por localidad
+(`Córdoba 12 · Villa Allende 4 · …`, tabla `stalk_places`). La localidad la deduce Cloudflare de la IP:
 hay que activar en Cloudflare **Managed Transforms → Add visitor location headers**. Solo se guarda el
 conteo por ciudad, nada de cada visita; sin datos, la marquesina no se muestra. Componente: `src/components/vi/StalkMarquee.astro`.
 

@@ -6,8 +6,7 @@
  */
 ---
 
-<section class="ig-stats" data-stalk-marquee hidden aria-labelledby="stalk-title">
-  <p id="stalk-title" class="vi-kicker ig-stats-title">Me stalkean desde</p>
+<section class="ig-stats" data-stalk-marquee hidden aria-label="Stalkeos por localidad">
   <p class="sr-only" data-stalk-sr></p>
   <div class="vi-marquee overflow-hidden" aria-hidden="true">
     <div class="vi-marquee-track ig-stats-track" data-stalk-track></div>
@@ -27,14 +26,14 @@
       const el = document.createElement('span');
       el.className = 'ig-stats-item';
       const name = document.createElement('span');
-      name.className = 'vi-display ig-stats-place';
+      name.className = 'ig-stats-place';
       name.textContent = p.place;
       const n = document.createElement('span');
-      n.className = 'vi-display vi-sunset-text ig-stats-count';
+      n.className = 'ig-stats-count';
       n.textContent = fmt(p.count);
       const dot = document.createElement('span');
       dot.className = 'ig-stats-dot';
-      dot.textContent = '✦';
+      dot.textContent = '·';
       el.append(name, n, dot);
       return el;
     };
@@ -43,7 +42,7 @@
     let list = places;
     while (list.length < 8) list = list.concat(places);
     track.replaceChildren(...list.map(item), ...list.map(item));
-    track.style.setProperty('--dur', `${Math.max(25, list.length * 5)}s`);
+    track.style.setProperty('--dur', `${Math.max(30, list.length * 4)}s`);
 
     box.querySelector('[data-stalk-sr]')!.textContent =
       'Stalkeos desde Instagram por localidad: ' + places.map((p) => `${p.place}, ${fmt(p.count)}`).join('; ') + '.';
@@ -77,58 +76,33 @@
 </script>
 
 <style>
+  /* Letra chica, bien de pie de página */
   .ig-stats {
-    border-top: 1px solid rgb(255 255 255 / 0.1);
-    padding: 2rem 0 calc(2.25rem + var(--vi-dock-h, 0px) + env(safe-area-inset-bottom));
+    border-top: 1px solid rgb(255 255 255 / 0.06);
+    padding: 0.9rem 0 calc(0.9rem + env(safe-area-inset-bottom));
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.04em;
+    color: rgb(255 255 255 / 0.35);
   }
   .ig-stats[hidden] {
     display: none;
   }
-  .ig-stats-title {
-    max-width: 48rem;
-    margin: 0 auto 1rem;
-    padding: 0 var(--vi-gutter);
-  }
   .ig-stats-track {
-    align-items: baseline;
     gap: 0;
   }
   .ig-stats :global(.ig-stats-item) {
     display: inline-flex;
     align-items: baseline;
-    gap: 0.6rem;
-    /* Aire arriba para las tildes (Ó, Ñ): la marquesina recorta lo que sobresale */
-    padding: 0.3em 1.5rem 0.1em 0;
+    gap: 0.45em;
     white-space: nowrap;
   }
-  .ig-stats :global(.ig-stats-place) {
-    font-size: clamp(2rem, 9vw, 3.5rem);
-    color: rgb(255 255 255 / 0.85);
-  }
   .ig-stats :global(.ig-stats-count) {
-    font-size: clamp(2rem, 9vw, 3.5rem);
+    color: rgb(255 255 255 / 0.6);
     font-variant-numeric: tabular-nums;
   }
   .ig-stats :global(.ig-stats-dot) {
-    margin-left: 0.9rem;
-    font-size: 0.9rem;
-    color: rgb(255 255 255 / 0.25);
-    align-self: center;
-  }
-  @media (min-width: 640px) {
-    .ig-stats {
-      padding-top: 2.75rem;
-      padding-bottom: 3rem;
-    }
-    .ig-stats-title {
-      padding: 0 2rem;
-    }
-    .ig-stats :global(.ig-stats-item) {
-      padding-right: 2.5rem;
-    }
-    .ig-stats :global(.ig-stats-place),
-    .ig-stats :global(.ig-stats-count) {
-      font-size: 3.5rem;
-    }
+    margin: 0 1.1em 0 0.65em;
+    color: rgb(255 255 255 / 0.2);
   }
 </style>
